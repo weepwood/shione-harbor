@@ -5,20 +5,38 @@ import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
 // Keep control points and edit modifiers in Blender. The GLB contains the evaluated silhouettes.
 const src = await new GLTFLoader().loadAsync(new URL('assets/shione.glb', import.meta.url).href);
 const geometry = new Map();
-src.scene.traverse((o) => {
-  if (!o.isMesh) return;
-  const g = o.geometry;
-  // Only linear RGB is needed for the local cel materials.
-  const tint = g.getAttribute('color'),
-    rgb = new Float32Array(tint.count * 3);
-  for (let k = 0; k < tint.count; k++) {
-    rgb[k * 3] = tint.getX(k);
-    rgb[k * 3 + 1] = tint.getY(k);
-    rgb[k * 3 + 2] = tint.getZ(k);
+for (const library of src.scenes)
+  library.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = o.geometry;
+    // Only linear RGB is needed for the local cel materials.
+    const tint = g.getAttribute('color'),
+      rgb = new Float32Array(tint.count * 3);
+    for (let k = 0; k < tint.count; k++) {
+      rgb[k * 3] = tint.getX(k);
+      rgb[k * 3 + 1] = tint.getY(k);
+      rgb[k * 3 + 2] = tint.getZ(k);
+    }
+    g.setAttribute('color', new T.BufferAttribute(rgb, 3));
+    geometry.set(o.name, g);
+  });
+// Only the shoal has a second level of detail. Calculate size after the tour
+// has chosen its field of view, independently of the previously displayed frame.
+const shoal = [];
+const eye = new T.Vector3();
+const full = geometry.get('Aji'),
+  distant = geometry.get('AjiFar');
+export function fishDetail(camera, height) {
+  if (!distant) return;
+  const focal = height * camera.projectionMatrix.elements[5] * 0.5;
+  for (const fish of shoal) {
+    eye.setFromMatrixPosition(fish.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+    // Radius includes the shader-driven tail deflection.
+    const radius = 0.38 * fish.matrixWorld.getMaxScaleOnAxis();
+    const near = -eye.z - radius;
+    fish.geometry = 2 * radius * focal < 54 * near ? distant : full;
   }
-  g.setAttribute('color', new T.BufferAttribute(rgb, 3));
-  geometry.set(o.name, g);
-});
+}
 function costume(name, edit, warp = '') {
   const m = paint(name),
     code = m.onBeforeCompile;
@@ -105,6 +123,7 @@ export function model(p, id, x = 0, y = 0, z = 0, s = 1) {
   obj.position.set(x, y, z);
   obj.scale.setScalar(s);
   obj.name = id;
+  if (id === 'Aji') shoal.push(obj);
   obj.castShadow = id !== 'Aji';
   obj.receiveShadow = true;
   p.add(obj);

@@ -48,6 +48,8 @@ let preview = false,
 // An optional close-up links straight into normal orbit mode. Keep the user's
 // viewing angle and distance while the cat walks, without driving the export camera.
 let trackCat = false;
+const minTarget = V(-12, -2.65, -12),
+  maxTarget = V(12, 9, 12);
 const anchor = V(),
   followDelta = V();
 function closeup(id) {
@@ -117,7 +119,7 @@ function realtime(now) {
     controls.target.lerpVectors(flight.origin, flight.point, k);
     if (k === 1) flight = null;
   }
-  controls.target.clamp(V(-12, -2.65, -12), V(12, 9, 12));
+  controls.target.clamp(minTarget, maxTarget);
   controls.update();
   render(time);
 }
@@ -125,8 +127,10 @@ window.videoExport = {
   runs: ['tour'],
   async begin(id, opt = {}) {
     if (id !== 'tour') throw new Error('Unknown run');
-    fps = Number(opt.fps ?? 60);
-    if (!(fps > 0 && isFinite(fps))) throw new Error('Invalid fps');
+    const rate = Number(opt.fps ?? 60);
+    const frames = Math.round(60 * rate);
+    if (frames < 1 || !Number.isSafeInteger(frames)) throw new Error('Invalid fps');
+    fps = rate;
     if (!active) saved = [camera.position.clone(), controls.target.clone(), camera.fov];
     preview = false;
     flight = null;
@@ -134,7 +138,7 @@ window.videoExport = {
     controls.enabled = false;
     resize(true);
     await this.frame(0);
-    return { frames: Math.round(60 * fps) };
+    return { frames };
   },
   async frame(i) {
     if (!active || !Number.isInteger(i) || i < 0 || i >= Math.round(60 * fps))

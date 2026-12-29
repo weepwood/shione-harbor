@@ -11,7 +11,7 @@ def export_asset(target):
     dep=bpy.context.evaluated_depsgraph_get()
     blob=bytearray()
     doc=dict(asset={'version':'2.0','generator':'Shione / Blender '+bpy.app.version_string},
-             scene=0,scenes=[{'nodes':[]}],nodes=[],meshes=[],bufferViews=[],accessors=[])
+             scene=0,scenes=[{'nodes':[]},{'name':'Distant','nodes':[]}],nodes=[],meshes=[],bufferViews=[],accessors=[])
     def buffer(data,kind,count,component,form,**kwargs):
         while len(blob)%4:blob.append(0)
         i=len(doc['bufferViews'])
@@ -19,8 +19,7 @@ def export_asset(target):
         doc['accessors'].append(dict(bufferView=i,componentType=component,count=count,type=form,**kwargs))
         blob.extend(data)
         return i
-    for ob in scene.objects:
-        if ob.type!='MESH' or ob.get('instance_only'):continue
+    def emit(ob, name, scene_index):
         obj=ob.evaluated_get(dep)
         me=obj.to_mesh();me.calc_loop_triangles()
         pts=[];colors=[];norms=[];indices=[];lut={}
@@ -40,11 +39,26 @@ def export_asset(target):
         fmt='H' if short else 'I'
         idx=buffer(struct.pack('<%d%s'%(len(indices),fmt),*indices),34963,len(indices),5123 if short else 5125,'SCALAR')
         elem=dict(attributes={'POSITION':p,'NORMAL':n,'COLOR_0':c},indices=idx)
-        doc['scenes'][0]['nodes'].append(len(doc['nodes']))
-        doc['nodes'].append(dict(name=ob.name,mesh=len(doc['meshes']),translation=web(ob.location),scale=web((ob.scale.x,ob.scale.y,-ob.scale.z))))
-        doc['meshes'].append(dict(name=ob.name,primitives=[elem]))
+        doc['scenes'][scene_index]['nodes'].append(len(doc['nodes']))
+        doc['nodes'].append(dict(name=name,mesh=len(doc['meshes']),translation=web(ob.location),scale=web((ob.scale.x,ob.scale.y,-ob.scale.z))))
+        doc['meshes'].append(dict(name=name,primitives=[elem]))
         obj.to_mesh_clear()
-        print(ob.name,len(pts),'vertices',len(indices)//3,'triangles')
+        print(name,len(pts),'vertices',len(indices)//3,'triangles')
+
+    for ob in list(scene.objects):
+        if ob.type!='MESH' or ob.get('instance_only'):continue
+        emit(ob, ob.name, 0)
+        if ob.name == 'Aji':
+            # Evaluate a second mesh after subdivision. Never apply changes to the artist's mesh.
+            decimate = ob.modifiers.new('Distant shoal', 'DECIMATE')
+            try:
+                decimate.ratio = 0.125
+                decimate.use_collapse_triangulate = True
+                dep.update()
+                emit(ob, 'AjiFar', 1)
+            finally:
+                ob.modifiers.remove(decimate)
+                dep.update()
     while len(blob)%4:blob.append(0)
     doc['buffers']=[dict(byteLength=len(blob))]
     meta=json.dumps(doc,separators=(',',':')).encode()

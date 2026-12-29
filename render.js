@@ -1,4 +1,5 @@
 import { summerClouds, pigmentMap } from './gouache.js';
+import { fishDetail } from './models.js';
 import { wakeSources, activeWake } from './wake.js';
 import { afternoon } from './afternoon.js';
 import { seaInks, tideField } from './watercolor.js';
@@ -59,6 +60,12 @@ const wetMap = new T.WebGLRenderTarget(460, 256),
   wetProjection = { value: new T.Matrix4() };
 const wetClip = new T.Plane(V(0, 1, 0), -1.24),
   wetEnabled = { value: 0 };
+const view = new T.Matrix4(),
+  look = V();
+const seaClips = [mirrorPlane],
+  wetClips = [wetClip],
+  noClips = [];
+const waterBounds = new T.Box3(V(-4.601, 0, -12.001), V(12.001, 0, 12.001));
 const viewCone = new T.Frustum(),
   wetBounds = new T.Box3(V(-11, 1.19, -6.6), V(2.15, 1.29, 10.1));
 const target = new T.WebGLRenderTarget(900, 600, { depthTexture: new T.DepthTexture(900, 600), samples: 4 });
@@ -127,12 +134,12 @@ const filter = new T.ShaderMaterial({
 });
 post.add(new T.Mesh(new T.PlaneGeometry(2, 2), filter));
 export function resize(exporting = false) {
-  const w = innerWidth,
-    h = innerHeight,
+  const w = max(1, innerWidth),
+    h = max(1, innerHeight),
     scale = exporting ? 1 : min(devicePixelRatio, 2, Math.sqrt(4000000 / (w * h)));
   let W = Math.round(w * scale),
     H = Math.round(h * scale);
-  renderer.setSize(W, H, false);
+  if (renderer.domElement.width !== W || renderer.domElement.height !== H) renderer.setSize(W, H, false);
   renderer.domElement.style.width = w + 'px';
   renderer.domElement.style.height = h + 'px';
   camera.aspect = w / h;
@@ -146,6 +153,8 @@ export function resize(exporting = false) {
 }
 // Reflect opaque silhouettes. Bypass tiny text, glass and submerged assemblies in both mirrors.
 export function prepareMirrors() {
+  // Actors finish moving before draw(). Share one world transform update across all passes.
+  scene.matrixWorldAutoUpdate = false;
   seaFloor.traverse((o) => o.layers.enable(3));
   scene.traverse((o) => {
     if (!o.isMesh || o.material.transparent || o.material.map || o.isInstancedMesh) return;
@@ -162,7 +171,9 @@ export function draw(t) {
   darkness.value = pulse(34.5, 37.8, 38.7, 42.5, q);
   key.intensity = 3.12 - darkness.value * 1.65;
   hemi.intensity = 1.74 - 0.23 * darkness.value;
+  scene.updateMatrixWorld();
   camera.updateMatrixWorld();
+  fishDetail(camera, target.height);
   const pos = camera.position;
   renderer.shadowMap.needsUpdate = true;
   wetEnabled.value = 0;
@@ -170,7 +181,7 @@ export function draw(t) {
     mirror.copy(camera);
     mirror.layers.set(1);
     mirror.position.y *= -1;
-    const look = camera.getWorldDirection(V());
+    look.set(0, 0, -1).applyQuaternion(camera.quaternion);
     look.y *= -1;
     mirror.up.set(0, 1, 0).applyQuaternion(camera.quaternion);
     mirror.up.y *= -1;
@@ -178,27 +189,33 @@ export function draw(t) {
     mirror.updateMatrixWorld();
     projected.value.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse);
     fx.visible = seaFloor.visible = false;
-    renderer.clippingPlanes = [mirrorPlane];
+    renderer.clippingPlanes = seaClips;
     renderer.setRenderTarget(reflection);
     renderer.render(scene, mirror);
     // Concrete has its own reflection plane, above the waterline.
-    viewCone.setFromProjectionMatrix(
-      new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
-    );
+    viewCone.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     if (pos.y > 1.22 && viewCone.intersectsBox(wetBounds)) {
       wetEnabled.value = 1;
       mirror.layers.set(2);
       mirror.position.y += 2.44;
       mirror.updateMatrixWorld();
       wetProjection.value.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse);
-      renderer.clippingPlanes = [wetClip];
+      renderer.clippingPlanes = wetClips;
       renderer.setRenderTarget(wetMap);
       renderer.render(scene, mirror);
     }
-    renderer.clippingPlanes = [];
+    renderer.clippingPlanes = noClips;
     fx.visible = seaFloor.visible = true;
-    renderer.setRenderTarget(reef);
-    renderer.render(scene, reefCam);
+    // Only the top face reads the seabed. Bound all three wind terms and the
+    // absolute sum of current wakes so a crest never crosses a culled edge.
+    let tide = 0.041;
+    if (activeWake.value) for (const source of wakeSources.value) tide += 0.042 * Math.abs(source.w);
+    waterBounds.min.y = -tide;
+    waterBounds.max.y = tide;
+    if (viewCone.intersectsBox(waterBounds)) {
+      renderer.setRenderTarget(reef);
+      renderer.render(scene, reefCam);
+    }
   }
   renderer.setRenderTarget(target);
   renderer.render(scene, camera);

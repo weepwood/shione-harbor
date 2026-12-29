@@ -63,7 +63,9 @@ export function sprig(parent) {
       if (!k) continue;
       let i = n + (k - 1) * 3;
       for (let j = 0; j < 2; j++, i++) {
-        faces.push(i, i + 1, i + 3, i + 1, i + 4, i + 3);
+        // At each zero-width tip the three vertices coincide. Only one half of the quad has area.
+        if (sections[k - 1][1]) faces.push(i, i + 1, i + 3);
+        if (w) faces.push(i + 1, i + 4, i + 3);
       }
     }
   }

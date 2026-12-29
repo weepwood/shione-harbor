@@ -2,7 +2,9 @@
 
 汐音漁港是一个虚构的沿海泊地。场景里没人，伞还在滴水，两只硬箱留在台阶边。雨势变小时，注意看倒扣舢板的下方。
 
-**第四版可以从港猫近景开始。** 打开[港猫](./index.html?animal=cat)、[海鸥](./index.html?animal=gull)或[鱼群](./index.html?animal=fish)近景，按 R 可以随时回到全港。上面三个入口和默认首页使用同一套模型与环境。
+**[在线进入汐音漁港](https://weepwood.github.io/shione-harbor/)**　·　[港猫](https://weepwood.github.io/shione-harbor/?animal=cat)　·　[海鸥](https://weepwood.github.io/shione-harbor/?animal=gull)　·　[鱼群](https://weepwood.github.io/shione-harbor/?animal=fish)
+
+拖动旋转，滚轮缩放，双击靠近物件，按 R 回到全港。浏览器需要支持 WebGL 2。
 
 **空格键播放一分钟的全港运镜。** 第 6 秒留意系船柱上的海鸥。它先歪头打量镜头，短促地张两次嘴，压低身体，展翼蹬腿起飞。第 15 秒看舢板下的小猫，耳朵先动，眼睛追过来，随后伸腰、试探着落下前爪。第 18 至 19 秒能看到侧身、收腰和抬尾。第 35 秒看鱼群从锚链后散开。第 46 至 53 秒，视线沿船尾白浪转向灯塔外海。
 
@@ -22,13 +24,13 @@ python3 -m http.server 8742 --bind 127.0.0.1
 
 ## 动物近景
 
-在本地服务已启动的情况下，选择一个地址即可进入。下表的相对链接以项目目录为起点。如果直接用文本编辑器看说明，也可以在已经打开的首页网址中，把 `index.html` 后面的内容替换成表里的参数。
+下表链接可直接在线浏览。在本机运行时，把表中的地址参数附加到本机首页网址末尾即可。
 
 | 入口 | 地址参数 | 如何观察 |
 | --- | --- | --- |
-| [港猫](./index.html?animal=cat) | `?animal=cat` | 刚打开时猫还伏在船下。等几秒，它会抬眼、伸展前爪、走上堤岸。镜头会跟随它平移，左键仍能转动视角。按 R、双击改取景或拉远都能退出跟随 |
-| [海鸥](./index.html?animal=gull) | `?animal=gull` | 留意眼睑、喙与背部层叠的羽片。先等它歪头，再推近，或等它自己起飞 |
-| [竹荚鱼](./index.html?animal=fish) | `?animal=fish` | 停在透明侧壁前，观察眼睛的亮点、鳃盖、侧线、转身时的反光和先后分开的鱼群 |
+| [港猫](https://weepwood.github.io/shione-harbor/?animal=cat) | `?animal=cat` | 刚打开时猫还伏在船下。等几秒，它会抬眼、伸展前爪、走上堤岸。镜头会跟随它平移，左键仍能转动视角。按 R、双击改取景或拉远都能退出跟随 |
+| [海鸥](https://weepwood.github.io/shione-harbor/?animal=gull) | `?animal=gull` | 留意眼睑、喙与背部层叠的羽片。先等它歪头，再推近，或等它自己起飞 |
+| [竹荚鱼](https://weepwood.github.io/shione-harbor/?animal=fish) | `?animal=fish` | 停在透明侧壁前，观察眼睛的亮点、鳃盖、侧线、转身时的反光和先后分开的鱼群 |
 
 近景入口只影响自由浏览的起始时刻和机位。空格预览与 `videoExport.begin` 仍从同一个全景起点开始。
 
@@ -134,11 +136,19 @@ try {
 /Applications/Blender.app/Contents/MacOS/Blender -b "$PWD/source/Shione.blend" --python-exit-code 1 --python "$PWD/source/export_library.py"
 ```
 
+导出器会在 GLB 的第二个场景中生成远处鱼群共用的 `AjiFar` 网格。默认场景保留原始精度。远近模型共享游动、鱼鳞和高光逻辑，编辑时只需修改 `Aji`。
+
 如需完全从建模脚本还原初始模型，可运行下一条命令。**这会覆盖 Shione.blend 和 shione.glb，手工编辑过的模型应先另存。**
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 --python "$PWD/source/build_library.py"
 ```
+
+## 发布与性能
+
+[GitHub Pages](https://weepwood.github.io/shione-harbor/) 直接从 `main` 分支根目录发布。资源使用相对路径，可在子目录运行。无需安装依赖或执行构建命令。修改运行时模型后，需要一并提交 `assets/shione.glb`。
+
+在同一台 M4 上交替测试发布前后的版本，1080p 单帧耗时中位数从 13.75 ms 降至 10.70 ms，4K 从 29.35 ms 降至 24.90 ms。测试包含一次像素回读，实际显示帧率会随设备和镜头变化。详见[测量方法和画面对比](./渲染与性能分析.md#三本机测量)。
 
 ## 项目结构
 

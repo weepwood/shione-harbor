@@ -51,6 +51,54 @@ function contact(parent, w, h) {
   parent.add(o);
   return o;
 }
+// The four animated legs have tightly packed, indexed GLB attributes. Accumulate
+// area-weighted normals in index order, reusing the same GPU upload buffers.
+function legNormals(geo) {
+  const p = geo.attributes.position.array,
+    n = geo.attributes.normal.array,
+    idx = geo.index.array;
+  n.fill(0);
+  for (let i = 0; i < idx.length; i += 3) {
+    const a = 3 * idx[i],
+      b = 3 * idx[i + 1],
+      c = 3 * idx[i + 2];
+    const x = p[c] - p[b],
+      y = p[c + 1] - p[b + 1],
+      z = p[c + 2] - p[b + 2];
+    const u = p[a] - p[b],
+      v = p[a + 1] - p[b + 1],
+      w = p[a + 2] - p[b + 2];
+    const nx = y * w - z * v,
+      ny = z * u - x * w,
+      nz = x * v - y * u;
+    n[a] += nx;
+    n[a + 1] += ny;
+    n[a + 2] += nz;
+    n[b] += nx;
+    n[b + 1] += ny;
+    n[b + 2] += nz;
+    n[c] += nx;
+    n[c + 1] += ny;
+    n[c + 2] += nz;
+  }
+  for (let i = 0; i < n.length; i += 3) {
+    const x = n[i],
+      y = n[i + 1],
+      z = n[i + 2],
+      inv = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+    n[i] = x * inv;
+    n[i + 1] = y * inv;
+    n[i + 2] = z * inv;
+  }
+  geo.attributes.normal.needsUpdate = true;
+}
+function movingPart(g, center, radius) {
+  g.attributes.position.setUsage(T.DynamicDrawUsage);
+  g.attributes.normal.setUsage(T.DynamicDrawUsage);
+  // Conservative local bounds include both the folded and extended poses.
+  g.boundingSphere = new T.Sphere(center, radius);
+  g.boundingBox = null;
+}
 // Tapering from a planted paw to each separate shoulder or folded haunch.
 function leg(g, side, fore) {
   const mesh = model(g, fore ? 'MugiPaw' : 'MugiHaunch');
@@ -60,7 +108,7 @@ function leg(g, side, fore) {
     src = dst.clone();
   geo.setAttribute('furRest', src);
   const q = V();
-  mesh.frustumCulled = false;
+  movingPart(geo, V(0, 0.21, fore ? 0.245 : -0.2), 0.64);
   const skin = Array.from({ length: src.count }, (_, k) => {
     q.fromBufferAttribute(src, k);
     const s = (q.y + 0.214) / (fore ? 0.315 : 0.343);
@@ -99,8 +147,7 @@ function leg(g, side, fore) {
       );
     }
     dst.needsUpdate = true;
-    geo.computeVertexNormals();
-    geo.computeBoundingSphere();
+    legNormals(geo);
   };
 }
 // Bend the already subdivided tail along a spline. Positions and normals move together.
@@ -112,6 +159,7 @@ function tailRig(p) {
     src = P.clone(),
     norm = N.clone();
   g.setAttribute('furRest', src);
+  movingPart(g, V(0.14, 0.19, 0), 0.82);
   const rest = (s) => V(0.137 * s, 0.608 * s - 0.175 * sin(s * PI), -0.32 * sin(s * PI * 0.91) - 0.069 * s);
   const bins = Array.from({ length: 91 }, (_, i) => rest(i / 90));
   const frames = bins.map((v, i) => {
@@ -173,7 +221,6 @@ function tailRig(p) {
       }
     }
     P.needsUpdate = N.needsUpdate = true;
-    g.computeBoundingSphere();
   };
 }
 export function cat() {

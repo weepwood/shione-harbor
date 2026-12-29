@@ -205,16 +205,23 @@ export function part(p, g, c, x, y, z, m = standard) {
   p.add(o);
   return o;
 }
+// RoundedBoxGeometry expands the 3×3 face grids to triangle soup. Recover the
+// original face-local indices without welding seams or quantising positions.
+const grid = new T.BoxGeometry(1, 1, 1, 3, 3, 3);
+const firstCorner = new Uint16Array(grid.attributes.position.count);
+for (let i = 0; i < grid.index.count; i++) firstCorner[grid.index.getX(i)] = i;
+function roundedBox(w, h, d, r) {
+  const g = new RoundedBoxGeometry(w, h, d, 1, min(r, w / 2, h / 2, d / 2));
+  for (const [name, attr] of Object.entries(g.attributes)) {
+    const compact = new T.BufferAttribute(new Float32Array(firstCorner.length * attr.itemSize), attr.itemSize);
+    for (let i = 0; i < firstCorner.length; i++) compact.copyAt(i, attr, firstCorner[i]);
+    g.setAttribute(name, compact);
+  }
+  g.setIndex(grid.index);
+  return g;
+}
 export function box(p, c, x, y, z, w, h, d, r = 0, m = standard) {
-  const o = part(
-    p,
-    r ? new RoundedBoxGeometry(w, h, d, 1, min(r, w / 2, h / 2, d / 2)) : units.box,
-    c,
-    x,
-    y,
-    z,
-    m,
-  );
+  const o = part(p, r ? roundedBox(w, h, d, r) : units.box, c, x, y, z, m);
   if (!r) o.scale.set(w, h, d);
   return o;
 }
@@ -343,7 +350,7 @@ export function bake(root, shadow = true) {
     const pos = new Float32Array(N * 3),
       norm = new Float32Array(N * 3),
       colors = new Float32Array(N * 3),
-      uv = new Float32Array(N * 2),
+      uv = m.map || m.isShaderMaterial ? new Float32Array(N * 2) : null,
       indices = new (N > 65535 ? Uint32Array : Uint16Array)(F);
     let i = 0,
       j = 0;
@@ -355,7 +362,7 @@ export function bake(root, shadow = true) {
       nt.getNormalMatrix(mt);
       for (let k = 0; k < (index ? index.count : a.position.count); k++)
         indices[j++] = i + (index ? index.getX(k) : k);
-      if (a.uv) uv.set(a.uv.array, i * 2);
+      if (uv && a.uv) uv.set(a.uv.array, i * 2);
       for (let k = 0; k < a.position.count; k++, i++) {
         v.fromBufferAttribute(a.position, k)
           .applyMatrix4(mt)
@@ -372,9 +379,9 @@ export function bake(root, shadow = true) {
       ['position', pos, 3],
       ['normal', norm, 3],
       ['color', colors, 3],
-      ['uv', uv, 2],
     ])
       g.setAttribute(key, new T.BufferAttribute(val, n));
+    if (uv) g.setAttribute('uv', new T.BufferAttribute(uv, 2));
     g.setIndex(new T.BufferAttribute(indices, 1));
     const o = new T.Mesh(g, m);
     if (mirrorCount < F) {
